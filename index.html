@@ -1,0 +1,631 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { 
+  Heart, 
+  ShieldCheck, 
+  Scale, 
+  Zap, 
+  Users, 
+  ArrowRight, 
+  CheckCircle, 
+  BrainCircuit, 
+  Download, 
+  Activity,
+  Globe,
+  Award,
+  AlertCircle,
+  XCircle,
+  Check,
+  Radar
+} from 'lucide-react';
+
+// --- CONFIGURACIÓN DE LA API GEMINI ---
+const apiKey = "AIzaSyCQDwxhcwuy0X99mgDjl4ZwPcedMFBLAug"; // La clave se inyecta en tiempo de ejecución
+const MODEL_NAME = "gemini-2.5-flash-preview-09-2025";
+
+// --- CONFIGURACIÓN DE DATOS ---
+
+const VALORES = {
+  VERDAD: { id: 'verdad', label: 'Verdad', color: 'text-blue-500', bg: 'bg-blue-500', hex: '#3b82f6', icon: Zap, desc: 'Honestidad, integridad y búsqueda de la realidad.' },
+  RECTITUD: { id: 'rectitud', label: 'Rectitud', color: 'text-purple-500', bg: 'bg-purple-500', hex: '#a855f7', icon: Scale, desc: 'Justicia, deber y respeto a las normas.' },
+  PAZ: { id: 'paz', label: 'Paz', color: 'text-teal-500', bg: 'bg-teal-500', hex: '#14b8a6', icon: ShieldCheck, desc: 'Calma, control emocional y armonía.' },
+  AMOR: { id: 'amor', label: 'Amor', color: 'text-pink-500', bg: 'bg-pink-500', hex: '#ec4899', icon: Heart, desc: 'Cuidado, empatía y dedicación a los demás.' },
+  NO_VIOLENCIA: { id: 'no_violencia', label: 'No Violencia', color: 'text-green-500', bg: 'bg-green-500', hex: '#22c55e', icon: Users, desc: 'Respeto universal, colaboración y comprensión.' }
+};
+
+// CUESTIONARIO ACTUALIZADO - 30 ÍTEMS
+const CUESTIONARIO = [
+  // --- PARTE 1: IMPORTANCIA ---
+  { id: 1, type: 'pos', pair: [{ text: "Mostrar dedicación a las personas.", value: 'amor' }, { text: "Ser perseverante en mis deberes.", value: 'rectitud' }] },
+  { id: 2, type: 'pos', pair: [{ text: "Tratar a todos con bondad.", value: 'no_violencia' }, { text: "Tener tranquilidad mental.", value: 'paz' }] },
+  { id: 3, type: 'pos', pair: [{ text: "Decir siempre la verdad.", value: 'verdad' }, { text: "Ser imparcial y justo.", value: 'rectitud' }] },
+  { id: 4, type: 'pos', pair: [{ text: "Dialogar antes que atacar.", value: 'no_violencia' }, { text: "Profundizar en los hechos.", value: 'verdad' }] },
+  { id: 5, type: 'pos', pair: [{ text: "Mantener la calma en el estrés.", value: 'paz' }, { text: "Mostrar compasión activa.", value: 'amor' }] },
+  { id: 6, type: 'pos', pair: [{ text: "Cumplir normas estrictamente.", value: 'rectitud' }, { text: "Respetar opiniones ajenas.", value: 'no_violencia' }] },
+  { id: 7, type: 'pos', pair: [{ text: "Ser sincero y transparente.", value: 'verdad' }, { text: "Mantener un ambiente armónico.", value: 'paz' }] },
+  { id: 8, type: 'pos', pair: [{ text: "Ayudar desinteresadamente.", value: 'amor' }, { text: "Investigar antes de decidir.", value: 'verdad' }] },
+  { id: 9, type: 'pos', pair: [{ text: "Actuar legal y éticamente.", value: 'rectitud' }, { text: "Sereno ante provocaciones.", value: 'paz' }] },
+  { id: 10, type: 'pos', pair: [{ text: "Cuidar el entorno y naturaleza.", value: 'no_violencia' }, { text: "Perdonar errores fácilmente.", value: 'amor' }] },
+  { id: 11, type: 'pos', pair: [{ text: "Objetividad en los hechos.", value: 'verdad' }, { text: "Estabilidad emocional.", value: 'paz' }] },
+  { id: 12, type: 'pos', pair: [{ text: "Cumplir promesas sin excusas.", value: 'rectitud' }, { text: "Preocuparse por el bienestar ajeno.", value: 'amor' }] },
+  { id: 13, type: 'pos', pair: [{ text: "Trabajo colaborativo.", value: 'no_violencia' }, { text: "Exponer hechos reales.", value: 'verdad' }] },
+  { id: 14, type: 'pos', pair: [{ text: "Control de impulsos.", value: 'paz' }, { text: "Respeto a las jerarquías.", value: 'rectitud' }] },
+  { id: 15, type: 'pos', pair: [{ text: "Solidaridad con el equipo.", value: 'amor' }, { text: "Evitar agresividad verbal.", value: 'no_violencia' }] },
+
+  // --- PARTE 2: INACEPTABILIDAD ---
+  { id: 16, type: 'neg', pair: [{ text: "Ser deshonesto o mentiroso.", value: 'verdad' }, { text: "Ser irresponsable e incumplido.", value: 'rectitud' }] },
+  { id: 17, type: 'neg', pair: [{ text: "Generar conflictos o peleas.", value: 'no_violencia' }, { text: "Perder el control emocional.", value: 'paz' }] },
+  { id: 18, type: 'neg', pair: [{ text: "Ser injusto o corrupto.", value: 'rectitud' }, { text: "Ser indiferente al dolor ajeno.", value: 'amor' }] },
+  { id: 19, type: 'neg', pair: [{ text: "Ocultar información relevante.", value: 'verdad' }, { text: "Agredir a otros verbalmente.", value: 'no_violencia' }] },
+  { id: 20, type: 'neg', pair: [{ text: "Ser cruel o despiadado.", value: 'amor' }, { text: "Vivír estresado y angustiado.", value: 'paz' }] },
+  { id: 21, type: 'neg', pair: [{ text: "Violar las leyes o normas.", value: 'rectitud' }, { text: "Dañar el medio ambiente.", value: 'no_violencia' }] },
+  { id: 22, type: 'neg', pair: [{ text: "La hipocresía y falsedad.", value: 'verdad' }, { text: "El caos y la perturbación.", value: 'paz' }] },
+  { id: 23, type: 'neg', pair: [{ text: "El egoísmo y la envidia.", value: 'amor' }, { text: "La ignorancia o el error.", value: 'verdad' }] },
+  { id: 24, type: 'neg', pair: [{ text: "La ilegalidad y el fraude.", value: 'rectitud' }, { text: "La intranquilidad mental.", value: 'paz' }] },
+  { id: 25, type: 'neg', pair: [{ text: "La intolerancia y discriminación.", value: 'no_violencia' }, { text: "El odio y el rencor.", value: 'amor' }] },
+  { id: 26, type: 'neg', pair: [{ text: "Engañar para conseguir algo.", value: 'verdad' }, { text: "Perder la serenidad.", value: 'paz' }] },
+  { id: 27, type: 'neg', pair: [{ text: "Incumplir la palabra dada.", value: 'rectitud' }, { text: "Ignorar las necesidades de otros.", value: 'amor' }] },
+  { id: 28, type: 'neg', pair: [{ text: "La competencia desleal y agresiva.", value: 'no_violencia' }, { text: "La mentira piadosa.", value: 'verdad' }] },
+  { id: 29, type: 'neg', pair: [{ text: "El desorden y la anarquía.", value: 'rectitud' }, { text: "La ansiedad constante.", value: 'paz' }] },
+  { id: 30, type: 'neg', pair: [{ text: "La traición a un amigo.", value: 'amor' }, { text: "El maltrato físico o verbal.", value: 'no_violencia' }] }
+];
+
+// --- COMPONENTES UI AUXILIARES ---
+
+// Componente de Radar Chart Personalizado
+const RadarChart = ({ data }) => {
+  // Configuración del Radar
+  const size = 300;
+  const center = size / 2;
+  const radius = 100;
+  const axes = Object.keys(VALORES);
+  
+  // Escala máxima para visualización (aprox 35 pts es muy alto, 18 es promedio)
+  const maxValue = 30; 
+
+  // Calcular puntos del polígono de datos
+  const getCoordinates = (value, index) => {
+    const angle = (Math.PI * 2 * index) / axes.length - Math.PI / 2;
+    // Normalizar valor para que quepa en el radio (max 30 pts = radio completo)
+    const r = (Math.min(value, maxValue) / maxValue) * radius; 
+    const x = center + r * Math.cos(angle);
+    const y = center + r * Math.sin(angle);
+    return { x, y };
+  };
+
+  // Generar puntos del polígono
+  const points = axes.map((key, i) => {
+    // CORRECCIÓN: Usamos VALORES[key].id para acceder a la clave en minúscula del objeto 'data'
+    const dataKey = VALORES[key].id; 
+    const coords = getCoordinates(data[dataKey] || 0, i);
+    return `${coords.x},${coords.y}`;
+  }).join(' ');
+
+  // Calcular puntos de los ejes (fondo)
+  const axisPoints = axes.map((key, i) => {
+    const angle = (Math.PI * 2 * i) / axes.length - Math.PI / 2;
+    const x = center + radius * Math.cos(angle);
+    const y = center + radius * Math.sin(angle);
+    return { x, y, label: VALORES[key.toUpperCase()].label, color: VALORES[key.toUpperCase()].hex };
+  });
+
+  return (
+    <div className="flex justify-center items-center py-4">
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+        {/* Fondo circular/pentagonal niveles */}
+        {[0.2, 0.4, 0.6, 0.8, 1].map((scale, i) => (
+          <circle key={i} cx={center} cy={center} r={radius * scale} fill="none" stroke="#e2e8f0" strokeWidth="1" />
+        ))}
+        
+        {/* Ejes */}
+        {axisPoints.map((pt, i) => (
+          <line key={i} x1={center} y1={center} x2={pt.x} y2={pt.y} stroke="#cbd5e1" strokeWidth="1" />
+        ))}
+
+        {/* Polígono de Datos (Relleno) */}
+        <polygon points={points} fill="rgba(59, 130, 246, 0.2)" stroke="#3b82f6" strokeWidth="2" strokeLinejoin="round" />
+        
+        {/* PUNTOS EN LOS VÉRTICES (NUEVO: Para ver dónde cae el puntaje) */}
+        {axes.map((key, i) => {
+          const dataKey = VALORES[key].id;
+          const coords = getCoordinates(data[dataKey] || 0, i);
+          return (
+            <circle 
+              key={`dot-${i}`} 
+              cx={coords.x} 
+              cy={coords.y} 
+              r="4" 
+              fill="#3b82f6" 
+              stroke="white" 
+              strokeWidth="2" 
+            />
+          );
+        })}
+
+        {/* Etiquetas de Ejes */}
+        {axisPoints.map((pt, i) => {
+          // Ajustar posición de etiquetas
+          const labelX = pt.x + (pt.x - center) * 0.25; 
+          const labelY = pt.y + (pt.y - center) * 0.25;
+          return (
+            <g key={i}>
+              {/* Punto decorativo del eje (opcional, lo dejamos pequeño) */}
+              <circle cx={pt.x} cy={pt.y} r="2" fill={pt.color} opacity="0.5" />
+              <text 
+                x={labelX} 
+                y={labelY} 
+                textAnchor="middle" 
+                dominantBaseline="middle" 
+                fill="#475569" 
+                fontSize="10" 
+                fontWeight="bold"
+              >
+                {pt.label}
+              </text>
+              {/* Valor numérico pequeño junto a la etiqueta */}
+              <text 
+                x={labelX} 
+                y={labelY + 12} 
+                textAnchor="middle" 
+                fill="#64748b" 
+                fontSize="9"
+              >
+                {data[VALORES[axes[i]].id] || 0} pts
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+};
+
+const Button = ({ children, onClick, variant = 'primary', className = '', disabled = false }) => {
+  const baseStyle = "px-6 py-3 rounded-xl font-bold transition-all duration-300 flex items-center gap-2 shadow-lg active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed";
+  const variants = {
+    primary: "bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-500 hover:to-purple-500 text-white shadow-blue-500/30",
+    secondary: "bg-white/10 hover:bg-white/20 text-white backdrop-blur-md border border-white/20",
+    outline: "border-2 border-blue-500 text-blue-400 hover:bg-blue-500/10"
+  };
+  
+  return (
+    <button onClick={onClick} disabled={disabled} className={`${baseStyle} ${variants[variant]} ${className}`}>
+      {children}
+    </button>
+  );
+};
+
+const Input = ({ label, value, onChange, placeholder, required = false }) => (
+  <div className="mb-4">
+    <label className="block text-sm font-medium text-gray-300 mb-1 ml-1">{label}</label>
+    <input
+      type="text"
+      value={value}
+      onChange={onChange}
+      placeholder={placeholder}
+      required={required}
+      className="w-full bg-slate-800/50 border border-slate-700 rounded-xl px-4 py-3 text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all"
+    />
+  </div>
+);
+
+// --- VISTAS PRINCIPALES ---
+
+export default function ValantiApp() {
+  const [view, setView] = useState('landing');
+  const [userData, setUserData] = useState({ name: '', id: '', company: '', role: '' });
+  const [answers, setAnswers] = useState({}); 
+  const [currentQuestion, setCurrentQuestion] = useState(0);
+  const [results, setResults] = useState(null);
+  const [aiAnalysis, setAiAnalysis] = useState(null);
+  const [analysisStatus, setAnalysisStatus] = useState("Iniciando análisis...");
+  const [error, setError] = useState(null);
+  const certificateRef = useRef(null);
+
+  // --- LÓGICA DE API GEMINI MEJORADA ---
+  const analyzeWithGemini = async (scores) => {
+    try {
+      setAnalysisStatus("Conectando con red neuronal...");
+      
+      const prompt = `
+        Actúa como un psicólogo experto organizacional certificado en la prueba VALANTI (Valores y Antivalores). 
+        Realiza un análisis psicométrico profesional para el siguiente candidato.
+
+        DATOS DEL CANDIDATO:
+        - Nombre: ${userData.name}
+        - Cargo Postulado: ${userData.role}
+        - Empresa: ${userData.company}
+
+        RESULTADOS OBTENIDOS (PUNTAJES DIRECTOS):
+        - VERDAD: ${scores.verdad}
+        - RECTITUD: ${scores.rectitud}
+        - PAZ: ${scores.paz}
+        - AMOR: ${scores.amor}
+        - NO VIOLENCIA: ${scores.no_violencia}
+
+        *** INSTRUCCIONES CRÍTICAS DE INTERPRETACIÓN (LEER CUIDADOSAMENTE) ***
+        1. ESTO ES UNA PRUEBA IPSATIVA (ELECCIÓN FORZADA): Los puntajes NO son porcentajes sobre 100.
+        2. ESCALA DE REFERENCIA: El total de puntos distribuidos es 90. 
+           - PROMEDIO EQUILIBRADO: ~18 puntos por dimensión.
+           - RANGO NORMAL/EQUILIBRADO: 14 a 22 puntos.
+           - PUNTAJE ALTO (Marcada Preferencia): > 23 puntos.
+           - PUNTAJE BAJO (Menor Prioridad): < 10 puntos.
+        3. NO INTERPRETES un puntaje de 18 como "bajo" o "18%". INTERPRÉTALO COMO "EQUILIBRADO/PROMEDIO".
+        4. EVALÚA EL EQUILIBRIO: Si todos los puntajes están entre 15 y 20, el candidato tiene un perfil MUY EQUILIBRADO y ARMÓNICO, lo cual es positivo. No inventes "vulnerabilidades críticas" si los puntajes son promedios.
+        5. CONTEXTO DE CARGO: Prioriza los valores según el cargo. Un contador necesita más Rectitud/Verdad. Un líder necesita más Verdad/Amor.
+
+        TAREA:
+        Genera un informe en formato JSON estricto con los siguientes campos:
+        1. "analisis_dimensional": Describe el perfil basándote en la jerarquía de valores. Si están parejos, destaca el equilibrio. Si hay picos, explícalos.
+        2. "ajuste_cargo": Compara los valores predominantes (o el equilibrio) con el cargo "${userData.role}".
+        3. "dictamen": Concepto profesional. Sé objetivo. Si los puntajes son >15, NO digas que carece de valores.
+        4. "conclusion_status": "APTO", "NO APTO" o "APTO CON RESERVAS".
+        5. "conclusion_texto": Justificación concisa.
+
+        IMPORTANTE: Responde ÚNICAMENTE con el objeto JSON.
+      `;
+
+      setAnalysisStatus("Evaluando equilibrio dimensional (Radar)...");
+
+      const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL_NAME}:generateContent?key=${apiKey}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: {
+            responseMimeType: "application/json"
+          }
+        })
+      });
+
+      if (!response.ok) throw new Error('Error en la conexión con la IA');
+
+      setAnalysisStatus("Generando dictamen profesional...");
+      const data = await response.json();
+      const textResponse = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      
+      if (!textResponse) throw new Error('Respuesta vacía de la IA');
+
+      const jsonAnalysis = JSON.parse(textResponse);
+      setAiAnalysis(jsonAnalysis);
+      setTimeout(() => setView('results'), 1500);
+
+    } catch (err) {
+      console.error("Error en análisis:", err);
+      setError("No se pudo conectar con el motor de IA. Se mostrarán resultados básicos.");
+      setAiAnalysis({
+        analisis_dimensional: "Análisis IA no disponible. Verifique conexión.",
+        ajuste_cargo: "No calculado.",
+        dictamen: "Resultados numéricos disponibles en gráfica.",
+        conclusion_status: "PENDIENTE",
+        conclusion_texto: "Evaluación manual requerida."
+      });
+      setTimeout(() => setView('results'), 3000);
+    }
+  };
+
+  const calculateResults = () => {
+    const finalScores = { verdad: 0, rectitud: 0, paz: 0, amor: 0, no_violencia: 0 };
+    
+    // Procesar respuestas
+    Object.keys(answers).forEach((qId) => {
+      const qIndex = parseInt(qId);
+      const question = CUESTIONARIO[qIndex];
+      const points = answers[qId]; // { A: x, B: y }
+      
+      // Opción A
+      const valA = question.pair[0].value;
+      const ptsA = points.A;
+      
+      // Opción B
+      const valB = question.pair[1].value;
+      const ptsB = points.B;
+
+      if (finalScores[valA] !== undefined) finalScores[valA] += ptsA;
+      if (finalScores[valB] !== undefined) finalScores[valB] += ptsB;
+    });
+    
+    setResults(finalScores);
+    setView('analyzing');
+    analyzeWithGemini(finalScores);
+  };
+
+  const handleStartTest = (e) => {
+    e.preventDefault();
+    if (userData.name && userData.company && userData.role) {
+      setView('test');
+    }
+  };
+
+  const handleScoreSelection = (pointsA, pointsB) => {
+    setAnswers({ ...answers, [currentQuestion]: { A: pointsA, B: pointsB } });
+    setTimeout(() => {
+      if (currentQuestion < CUESTIONARIO.length - 1) {
+        setCurrentQuestion(currentQuestion + 1);
+      } else {
+        calculateResults();
+      }
+    }, 400);
+  };
+
+  const handlePrint = () => {
+    window.print();
+  };
+
+  // --- RENDERIZADORES DE VISTA ---
+
+  const renderLanding = () => (
+    <div className="flex flex-col items-center justify-center min-h-screen text-center px-4 max-w-5xl mx-auto">
+      <div className="absolute top-0 left-0 w-full h-full overflow-hidden -z-10 pointer-events-none">
+        <div className="absolute top-[-10%] left-[-10%] w-[500px] h-[500px] bg-purple-600/20 rounded-full blur-[120px] animate-pulse"></div>
+        <div className="absolute bottom-[-10%] right-[-10%] w-[500px] h-[500px] bg-blue-600/20 rounded-full blur-[120px] animate-pulse delay-1000"></div>
+      </div>
+
+      <div className="mb-8 p-3 bg-white/5 border border-white/10 rounded-full backdrop-blur-md inline-flex items-center gap-2">
+        <span className="relative flex h-3 w-3">
+          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
+          <span className="relative inline-flex rounded-full h-3 w-3 bg-green-500"></span>
+        </span>
+        <span className="text-xs font-mono text-green-300 tracking-wider">MOTOR GEMINI 3 FLASH READY</span>
+      </div>
+
+      <h1 className="text-6xl md:text-8xl font-black text-transparent bg-clip-text bg-gradient-to-r from-white via-blue-200 to-purple-200 mb-6 tracking-tight">
+        VALANTI <span className="text-4xl align-top text-blue-500">2026</span>
+      </h1>
+      
+      <p className="text-xl md:text-2xl text-slate-300 mb-12 max-w-2xl leading-relaxed">
+        Sistema de evaluación Ipsativa con Radar de Equilibrio.
+        Certificación profesional con análisis objetivo potenciado por IA.
+      </p>
+
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-16 w-full max-w-4xl">
+        {Object.values(VALORES).map((val) => (
+          <div key={val.id} className="flex flex-col items-center p-4 bg-slate-800/40 border border-slate-700/50 rounded-2xl backdrop-blur-sm hover:bg-slate-700/50 transition-colors">
+            <val.icon className={`w-8 h-8 ${val.color} mb-2`} />
+            <span className="text-sm font-semibold text-slate-200">{val.label}</span>
+          </div>
+        ))}
+      </div>
+
+      <Button onClick={() => setView('register')} className="text-lg px-12 py-4">
+        Iniciar Evaluación Profesional <ArrowRight className="w-5 h-5" />
+      </Button>
+    </div>
+  );
+
+  const renderRegister = () => (
+    <div className="min-h-screen flex items-center justify-center px-4">
+      <div className="bg-slate-900/60 border border-slate-700 p-8 rounded-3xl backdrop-blur-xl w-full max-w-lg shadow-2xl relative overflow-hidden">
+        <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-blue-500 to-purple-500"></div>
+        <h2 className="text-3xl font-bold text-white mb-2">Perfil del Evaluado</h2>
+        <p className="text-slate-400 mb-8">Ingrese los datos para generar el dictamen de aptitud personalizado.</p>
+        <form onSubmit={handleStartTest}>
+          <Input label="Nombre Completo" placeholder="Ej. Juan Pérez" value={userData.name} onChange={e => setUserData({...userData, name: e.target.value})} required />
+          <Input label="Identificación / Cédula" placeholder="Número de identificación" value={userData.id} onChange={e => setUserData({...userData, id: e.target.value})} required />
+          <Input label="Empresa / Organización" placeholder="Nombre de la empresa" value={userData.company} onChange={e => setUserData({...userData, company: e.target.value})} required />
+          <Input label="Cargo a Postular" placeholder="Ej. Gerente de Ventas" value={userData.role} onChange={e => setUserData({...userData, role: e.target.value})} required />
+          <div className="mt-8 flex gap-4">
+            <Button variant="secondary" onClick={() => setView('landing')} className="flex-1 justify-center">Volver</Button>
+            <Button variant="primary" onClick={handleStartTest} className="flex-1 justify-center">Comenzar Test</Button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+
+  const renderTest = () => {
+    const question = CUESTIONARIO[currentQuestion];
+    const progress = ((currentQuestion) / CUESTIONARIO.length) * 100;
+    const isNeg = question.type === 'neg';
+    const phaseTitle = isNeg ? "FASE 2: INACEPTABILIDAD" : "FASE 1: IMPORTANCIA";
+    const phaseColor = isNeg ? "text-red-400" : "text-blue-400";
+    const mainQuestion = isNeg ? "¿Cuál de estas opciones te parece MÁS INACEPTABLE?" : "¿Cuál de estas opciones es MÁS IMPORTANTE para ti?";
+
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center px-4 max-w-5xl mx-auto">
+        <div className="w-full h-2 bg-slate-800 rounded-full mb-8 overflow-hidden">
+          <div className="h-full bg-gradient-to-r from-blue-500 to-purple-500 transition-all duration-500" style={{ width: `${progress}%` }}></div>
+        </div>
+        <div className={`mb-6 text-sm font-bold tracking-widest ${phaseColor} uppercase border border-slate-700 px-3 py-1 rounded-full`}>
+          {phaseTitle} • ÍTEM {currentQuestion + 1}/{CUESTIONARIO.length}
+        </div>
+        <h2 className="text-2xl md:text-4xl font-bold text-white mb-12 text-center max-w-3xl leading-snug">{mainQuestion}</h2>
+        <div className="grid md:grid-cols-[1fr_auto_1fr] gap-6 w-full items-stretch">
+          <div className={`p-8 rounded-3xl border border-slate-700 flex items-center justify-center text-center transition-all duration-300 ${isNeg ? 'bg-gradient-to-br from-red-950/30 to-slate-900' : 'bg-gradient-to-br from-blue-950/30 to-slate-900'}`}>
+            <p className="text-xl md:text-2xl text-slate-200 font-medium leading-relaxed">"{question.pair[0].text}"</p>
+          </div>
+          <div className="flex flex-col justify-center gap-3 min-w-[160px]">
+            <div className="text-center text-xs text-slate-500 mb-2 uppercase tracking-wide">Asignar Puntos</div>
+            <button onClick={() => handleScoreSelection(3, 0)} className="group relative flex items-center justify-between px-4 py-3 bg-slate-800 hover:bg-blue-600 rounded-xl transition-all border border-slate-700 hover:border-blue-500">
+              <span className="font-bold text-white">3</span><span className="text-[10px] text-slate-400 group-hover:text-white uppercase mx-2">Totalmente</span><span className="font-bold text-slate-600 group-hover:text-blue-200">0</span>
+            </button>
+            <button onClick={() => handleScoreSelection(2, 1)} className="group relative flex items-center justify-between px-4 py-3 bg-slate-800 hover:bg-blue-600/80 rounded-xl transition-all border border-slate-700 hover:border-blue-500/80">
+              <span className="font-bold text-white">2</span><span className="text-[10px] text-slate-400 group-hover:text-white uppercase mx-2">Más A</span><span className="font-bold text-slate-600 group-hover:text-blue-200">1</span>
+            </button>
+            <button onClick={() => handleScoreSelection(1, 2)} className="group relative flex items-center justify-between px-4 py-3 bg-slate-800 hover:bg-purple-600/80 rounded-xl transition-all border border-slate-700 hover:border-purple-500/80">
+              <span className="font-bold text-slate-600 group-hover:text-purple-200">1</span><span className="text-[10px] text-slate-400 group-hover:text-white uppercase mx-2">Más B</span><span className="font-bold text-white">2</span>
+            </button>
+            <button onClick={() => handleScoreSelection(0, 3)} className="group relative flex items-center justify-between px-4 py-3 bg-slate-800 hover:bg-purple-600 rounded-xl transition-all border border-slate-700 hover:border-purple-500">
+              <span className="font-bold text-slate-600 group-hover:text-purple-200">0</span><span className="text-[10px] text-slate-400 group-hover:text-white uppercase mx-2">Totalmente</span><span className="font-bold text-white">3</span>
+            </button>
+          </div>
+          <div className={`p-8 rounded-3xl border border-slate-700 flex items-center justify-center text-center transition-all duration-300 ${isNeg ? 'bg-gradient-to-bl from-red-950/30 to-slate-900' : 'bg-gradient-to-bl from-purple-950/30 to-slate-900'}`}>
+            <p className="text-xl md:text-2xl text-slate-200 font-medium leading-relaxed">"{question.pair[1].text}"</p>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const renderAnalyzing = () => (
+    <div className="min-h-screen flex flex-col items-center justify-center text-center px-4">
+      <div className="relative mb-8">
+        <BrainCircuit className="w-24 h-24 text-blue-500 animate-pulse" />
+        <div className="absolute inset-0 border-4 border-t-blue-500 border-r-purple-500 border-b-transparent border-l-transparent rounded-full animate-spin"></div>
+      </div>
+      <h2 className="text-3xl font-bold text-white mb-2">Procesando Perfil Valoral</h2>
+      <p className="text-slate-400 max-w-md mx-auto">{analysisStatus}</p>
+      {error && (
+        <div className="mt-4 p-4 bg-red-500/20 text-red-200 rounded-lg flex items-center gap-2">
+          <AlertCircle className="w-5 h-5" />
+          {error}
+        </div>
+      )}
+    </div>
+  );
+
+  const renderResults = () => {
+    const getStatusColor = (status) => {
+      if (status === 'APTO') return 'bg-green-100 text-green-800 border-green-300';
+      if (status === 'NO APTO') return 'bg-red-100 text-red-800 border-red-300';
+      return 'bg-yellow-100 text-yellow-800 border-yellow-300';
+    };
+
+    return (
+      <div className="min-h-screen py-12 px-4 max-w-6xl mx-auto print:p-0 print:max-w-none">
+        <div className="flex justify-between items-center mb-8 print:hidden">
+          <h2 className="text-2xl font-bold text-white">Evaluación Completada</h2>
+          <div className="flex gap-4">
+            <Button variant="secondary" onClick={() => { setView('landing'); setUserData({ name: '', id: '', company: '', role: '' }); setAnswers({}); setCurrentQuestion(0); setAiAnalysis(null); }}>Nueva Evaluación</Button>
+            <Button onClick={handlePrint}><Download className="w-4 h-4" /> Certificación Oficial PDF</Button>
+          </div>
+        </div>
+
+        <div ref={certificateRef} className="bg-white text-slate-900 p-12 rounded-xl shadow-2xl relative overflow-hidden print:shadow-none print:w-full print:h-screen print:rounded-none print:p-10">
+          <div className="absolute inset-0 flex items-center justify-center opacity-[0.04] pointer-events-none">
+            <Award className="w-[500px] h-[500px]" />
+          </div>
+
+          {/* Encabezado */}
+          <div className="border-b-2 border-slate-100 pb-6 mb-8 flex justify-between items-end">
+            <div>
+              <div className="flex items-center gap-2 mb-2">
+                <Globe className="w-6 h-6 text-blue-600" />
+                <span className="text-sm font-bold tracking-widest text-slate-500">VALANTI LATAM 2026</span>
+              </div>
+              <h1 className="text-3xl font-serif font-bold text-slate-900">Informe de Perfil Valoral</h1>
+              <p className="text-sm text-slate-500">Evaluación Psicométrica Profesional Asistida por IA</p>
+            </div>
+            <div className="text-right">
+              <div className="text-xs text-slate-400">FECHA DE EMISIÓN</div>
+              <div className="font-bold text-slate-800">{new Date().toLocaleDateString()}</div>
+              <div className="text-xs text-slate-400 mt-1">CÓDIGO: {Math.random().toString(36).substring(7).toUpperCase()}</div>
+            </div>
+          </div>
+
+          {/* Datos del Candidato */}
+          <div className="bg-slate-50 border border-slate-200 p-4 rounded-lg mb-8 grid grid-cols-2 md:grid-cols-4 gap-4 print:grid-cols-4">
+            <div><span className="block text-[10px] text-slate-500 uppercase tracking-wider">Candidato</span><span className="block font-bold text-slate-900 truncate">{userData.name}</span></div>
+            <div><span className="block text-[10px] text-slate-500 uppercase tracking-wider">Identificación</span><span className="block font-bold text-slate-900">{userData.id}</span></div>
+            <div><span className="block text-[10px] text-slate-500 uppercase tracking-wider">Cargo Postulado</span><span className="block font-bold text-slate-900">{userData.role}</span></div>
+            <div><span className="block text-[10px] text-slate-500 uppercase tracking-wider">Empresa</span><span className="block font-bold text-slate-900 truncate">{userData.company}</span></div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8 print:grid-cols-3">
+            {/* Columna Izquierda: Radar y Barras */}
+            <div className="col-span-1 border-r border-slate-100 pr-4 print:pr-4">
+              <h3 className="font-bold text-sm uppercase text-slate-500 mb-2 flex items-center gap-2"><Activity className="w-4 h-4" /> Equilibrio Valoral (Radar)</h3>
+              
+              {/* Radar Chart Component */}
+              <RadarChart data={results} />
+
+              <div className="space-y-3 mt-6">
+                {Object.values(VALORES).map((val) => {
+                  const score = results[val.id] || 0;
+                  const maxRef = 30; // Referencia visual
+                  const percentage = Math.min(100, (score / maxRef) * 100);
+                  return (
+                    <div key={val.id} className="relative">
+                      <div className="flex justify-between text-xs mb-1">
+                        <span className="font-bold flex items-center gap-1 text-slate-700"><val.icon className={`w-3 h-3 ${val.color}`} /> {val.label}</span>
+                        <span className="font-mono font-bold text-slate-900">{score}</span>
+                      </div>
+                      <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
+                        <div className={`h-full rounded-full ${val.bg} print:bg-slate-800`} style={{ width: `${percentage}%`, WebkitPrintColorAdjust: 'exact' }}></div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Columna Derecha: Análisis de IA */}
+            <div className="col-span-1 md:col-span-2 print:col-span-2 pl-2">
+              <h3 className="font-bold text-sm uppercase text-slate-500 mb-4 flex items-center gap-2"><BrainCircuit className="w-4 h-4" /> Dictamen Psicológico Detallado</h3>
+              
+              <div className="space-y-6 text-sm text-slate-700 leading-relaxed text-justify">
+                <div>
+                  <h4 className="font-bold text-slate-900 mb-1">Análisis Dimensional & Equilibrio</h4>
+                  <p>{aiAnalysis ? aiAnalysis.analisis_dimensional : "Procesando datos..."}</p>
+                </div>
+                <div className="bg-blue-50/50 p-4 rounded-lg border border-blue-100 print:bg-transparent print:border-none print:p-0">
+                  <h4 className="font-bold text-blue-900 mb-1">Ajuste al Cargo ({userData.role})</h4>
+                  <p className="text-blue-900/80 print:text-slate-700">{aiAnalysis ? aiAnalysis.ajuste_cargo : "Evaluando ajuste..."}</p>
+                </div>
+                <div>
+                  <h4 className="font-bold text-slate-900 mb-1">Dictamen Psicológico</h4>
+                  <p>{aiAnalysis ? aiAnalysis.dictamen : "Generando dictamen..."}</p>
+                </div>
+                <hr className="border-slate-200 my-4" />
+                <div className="flex items-start gap-4">
+                  <div className={`px-4 py-2 border rounded-lg font-bold text-center min-w-[120px] ${getStatusColor(aiAnalysis?.conclusion_status)}`}>
+                    <span className="text-xs block opacity-70">CONCLUSIÓN</span>
+                    {aiAnalysis ? aiAnalysis.conclusion_status : "..."}
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-slate-900 text-sm">Justificación de Aptitud</h4>
+                    <p className="text-slate-600 text-sm italic">{aiAnalysis ? aiAnalysis.conclusion_texto : "..."}</p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-12 pt-4 flex justify-end">
+                <div className="text-right">
+                  <div className="h-10 w-40 ml-auto mb-2 border-b border-slate-800"></div>
+                  <div className="font-bold text-slate-900">Dirección de Psicología Organizacional</div>
+                  <div className="text-xs text-slate-500">Evaluación certificada por IA (Gemini 2.5 Flash)</div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div className="mt-8 pt-4 border-t border-slate-100 text-center text-[9px] text-slate-400 uppercase">
+            Documento Confidencial • Uso exclusivo para procesos de selección y desarrollo • Valanti Latam © 2026
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-950 text-slate-200 font-sans selection:bg-blue-500/30">
+      <style>{`
+        @media print {
+          body * { visibility: hidden; }
+          #root { background: white; }
+          .print\\:hidden { display: none !important; }
+          .print\\:block { display: block !important; }
+          .print\\:w-full { width: 100% !important; }
+          .print\\:h-screen { height: 100vh !important; margin: 0 !important; }
+          .print\\:shadow-none { box-shadow: none !important; }
+          .print\\:col-span-2 { grid-column: span 2 / span 2 !important; }
+          div[class*="bg-white text-slate-900"] {
+            visibility: visible; position: absolute; left: 0; top: 0; width: 100%; margin: 0; padding: 20px;
+          }
+          div[class*="bg-white text-slate-900"] * { visibility: visible; }
+        }
+        .animate-typing { animation: typing 2s steps(20, end) infinite; }
+        @keyframes typing { 0% { width: 0 } 50% { width: 100% } 90% { width: 100% } 100% { width: 0 } }
+      `}</style>
+      <nav className="absolute top-0 w-full p-6 flex justify-between items-center z-50 print:hidden">
+        <div className="font-bold text-xl tracking-tighter flex items-center gap-2"><Globe className="w-5 h-5 text-blue-500" />VALANTI<span className="text-slate-500">LATAM</span></div>
+        <div className="text-xs font-mono text-slate-500 border border-slate-800 px-2 py-1 rounded">SERVER: BOG-01 • AI: ONLINE</div>
+      </nav>
+      <main className="relative z-10">
+        {view === 'landing' && renderLanding()}
+        {view === 'register' && renderRegister()}
+        {view === 'test' && renderTest()}
+        {view === 'analyzing' && renderAnalyzing()}
+        {view === 'results' && renderResults()}
+      </main>
+    </div>
+  );
+}
